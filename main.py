@@ -1,8 +1,24 @@
 import discord
 from discord.ext import commands, tasks
 import asyncio, random, re, json, os, time
+from http.server import BaseHTTPRequestHandler, HTTPServer
+import threading
 
-# Token lấy từ Environment Variables, không để lộ trong code
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b"Bot is alive!")
+    def log_message(self, *args):
+        pass
+
+def keep_alive():
+    port = int(os.environ.get("PORT", 10000))
+    server = HTTPServer(("0.0.0.0", port), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+keep_alive()
+
 TOKEN = os.getenv("TOKEN")
 EMOJI_ID = 1576069025614663910
 EMOJI = "<:c_Chii:1576069025614663910>"
@@ -39,80 +55,12 @@ def format_time(sec):
     d, sec = divmod(sec, 86400)
     h, sec = divmod(sec, 3600)
     m, s = divmod(sec, 60)
-    if d > 0: return f"{d} ngày {h} giờ {m} phút"
-    if h > 0: return f"{h} giờ {m} phút"
-    if m > 0: return f"{m} phút {s} giây"
-    return f"{s} giây"
+    if d > 0: return f"{d} ngay {h} gio {m} phut"
+    if h > 0: return f"{h} gio {m} phut"
+    if m > 0: return f"{m} phut {s} giay"
+    return f"{s} giay"
 
 async def end_giveaway(mid):
     d = giveaways.get(str(mid))
     if not d or d["ended"]: return
-    d["ended"] = True
-    save()
-    ch = bot.get_channel(d["channel_id"])
-    if not ch: return
-    try: msg = await ch.fetch_message(int(mid))
-    except: return
-    react = None
-    for r in msg.reactions:
-        if hasattr(r.emoji, "id") and r.emoji.id == EMOJI_ID:
-            react = r
-            break
-    users = [u async for u in react.users() if not u.bot] if react else []
-    if not users:
-        await ch.send("Không có ai tham gia!")
-        return
-    winners = random.sample(users, min(d["winners"], len(users)))
-    await ch.send(f"🎉 Chúc mừng {', '.join(u.mention for u in winners)} đã thắng **{d['prize']}**!")
-
-@tasks.loop(minutes=5)
-async def update_loop():
-    for mid, d in list(giveaways.items()):
-        if d["ended"]: continue
-        remain = d["end_time"] - time.time()
-        if remain <= 0:
-            await end_giveaway(mid)
-            continue
-        ch = bot.get_channel(d["channel_id"])
-        if not ch: continue
-        try: msg = await ch.fetch_message(int(mid))
-        except: continue
-        embed = discord.Embed(
-            title="🎉 GIVEAWAY 🎉",
-            description=f"React {EMOJI} để tham gia!\n\n**🎁 Giải:** {d['prize']}\n**🏆 Người thắng:** {d['winners']}\n**⏰ Còn lại:** {format_time(remain)}",
-            color=0xFF5DA2
-        )
-        try: await msg.edit(embed=embed)
-        except: pass
-
-@bot.event
-async def on_ready():
-    print(f"Bot online: {bot.user}")
-    load()
-    for mid, d in list(giveaways.items()):
-        if not d["ended"]:
-            remain = d["end_time"] - time.time()
-            if remain <= 0:
-                await end_giveaway(mid)
-    if not update_loop.is_running():
-        update_loop.start()
-
-@bot.command(name="gstart")
-@commands.has_permissions(manage_messages=True)
-async def gstart(ctx, channel: discord.TextChannel, time_str: str, winners: int, *, prize: str):
-    sec = parse_time(time_str)
-    if not sec:
-        return await ctx.send("Sai thời gian! VD: `!gstart #giveaway 3d 1 Nitro`")
-    embed = discord.Embed(
-        title="🎉 GIVEAWAY 🎉",
-        description=f"React {EMOJI} để tham gia!\n\n**🎁 Giải:** {prize}\n**🏆 Người thắng:** {winners}\n**⏰ Còn lại:** {format_time(sec)}",
-        color=0xFF5DA2
-    )
-    embed.set_footer(text=f"Host bởi {ctx.author.display_name}")
-    if ctx.guild.icon:
-        embed.set_thumbnail(url=ctx.guild.icon.url)
-    msg = await channel.send(embed=embed)
-    await msg.add_reaction(EMOJI)
-    giveaways[str(msg.id)] = {"winners": winners, "prize": prize, "channel_id": channel.id, "ended": False, "end_time": time.time() + sec}
-    save()
-    await ctx.send(f"Đã tạo tại {
+   
